@@ -1,6 +1,8 @@
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Scanner;
 
 public class Main {
@@ -31,12 +33,30 @@ public class Main {
                         System.out.println(arr[1] + ": not found");
                     }
                 }
+
             } else if (arr[0].equals("exit")) {
                 break;
             } else if (arr[0].equals("echo")) {
                 System.out.println(command.substring(5));
             } else {
-                System.out.println(command + ": command not found");
+                String path = System.getenv("PATH");
+                boolean isValid = false;
+                for (String dir : path.split(":")) {
+                    Path p = Paths.get(dir, arr[0]);
+
+                    if (Files.isExecutable(p)) {
+                        isValid = true;
+                        ProcessBuilder pb = new ProcessBuilder(arr);
+                        pb.inheritIO();
+                        Process pr = pb.start();
+                        pr.waitFor();
+                        break;
+                    }
+                }
+
+                if (!isValid) {
+                    System.out.println(arr[0] + ": not found");
+                }
             }
         }
     }
