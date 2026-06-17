@@ -44,12 +44,22 @@ public class Main {
                 System.out.println(currentDir);
             } else if (arr[0].equals("cd")) {
                 String target = arr[1];
-                Path p = Paths.get(target);
+
+                Path p;
+
+                if (target.startsWith("/")) {
+                    p = Paths.get(target);
+                } else {
+                    p = currentDir.resolve(target);
+                }
+
+                p = p.normalize();
 
                 if (Files.isDirectory(p)) {
-                    currentDir = p.toAbsolutePath().normalize();
+                    currentDir = p;
                 } else {
-                    System.out.println("cd: " + target + ": No such file or directory");
+                    System.out.println(
+                            "cd: " + target + ": No such file or directory");
                 }
             } else {
                 String path = System.getenv("PATH");
