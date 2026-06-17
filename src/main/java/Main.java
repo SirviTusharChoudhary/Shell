@@ -14,7 +14,7 @@ public class Main {
             String command = sc.nextLine();
             String[] arr = command.split(" ");
             if (arr[0].equals("type")) {
-                if (arr[1].equals("exit") || arr[1].equals("echo") || arr[1].equals("type")) {
+                if (arr[1].equals("exit") || arr[1].equals("echo") || arr[1].equals("type") || arr[1].equals("pwd")) {
                     System.out.println(command.substring(5) + " is a shell builtin");
                 } else {
                     String path = System.getenv("PATH");
@@ -38,7 +38,10 @@ public class Main {
                 break;
             } else if (arr[0].equals("echo")) {
                 System.out.println(command.substring(5));
-            } else {
+            } else if (arr[0].equals("pwd")) {
+                System.out.println(System.getProperty("user.dir"));
+            }
+            else {
                 String path = System.getenv("PATH");
                 boolean isValid = false;
                 for (String dir : path.split(":")) {
