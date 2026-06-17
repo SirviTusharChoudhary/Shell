@@ -49,7 +49,10 @@ public class Main {
 
                 if (target.startsWith("/")) {
                     p = Paths.get(target);
-                } else {
+                } else if (target.startsWith("~")) {
+                    p = Paths.get(System.getenv("HOME"));
+                }
+                else {
                     p = currentDir.resolve(target);
                 }
 
