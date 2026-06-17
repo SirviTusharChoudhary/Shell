@@ -9,12 +9,14 @@ public class Main {
     public static void main(String[] args) throws Exception {
         Scanner sc = new Scanner(System.in);
         int n = 4;
+        Path currentDir = Paths.get(System.getProperty("user.dir"));
         while (n > 0) {
             System.out.print("$ ");
             String command = sc.nextLine();
             String[] arr = command.split(" ");
             if (arr[0].equals("type")) {
-                if (arr[1].equals("exit") || arr[1].equals("echo") || arr[1].equals("type") || arr[1].equals("pwd")) {
+                if (arr[1].equals("exit") || arr[1].equals("echo") || arr[1].equals("type") || arr[1].equals("pwd")
+                        || arr[1].equals("cd")) {
                     System.out.println(command.substring(5) + " is a shell builtin");
                 } else {
                     String path = System.getenv("PATH");
@@ -39,9 +41,17 @@ public class Main {
             } else if (arr[0].equals("echo")) {
                 System.out.println(command.substring(5));
             } else if (arr[0].equals("pwd")) {
-                System.out.println(System.getProperty("user.dir"));
-            }
-            else {
+                System.out.println(currentDir);
+            } else if (arr[0].equals("cd")) {
+                String target = arr[1];
+                Path p = Paths.get(target);
+
+                if (Files.isDirectory(p)) {
+                    currentDir = p.toAbsolutePath().normalize();
+                } else {
+                    System.out.println("cd: " + target + ": No such file or directory");
+                }
+            } else {
                 String path = System.getenv("PATH");
                 boolean isValid = false;
                 for (String dir : path.split(":")) {
