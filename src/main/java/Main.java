@@ -105,6 +105,12 @@ public class Main {
                     i++;
                 }
             }
+            else if (c == '\\' && inDoubleQuote) {
+                if (i+1 < s.length()) {
+                    cur.append(s.charAt(i+1));
+                    i++;
+                }
+            }
             else if (c == '\'' && !inDoubleQuote) {
                 inSingleQuote = !inSingleQuote;
             }
