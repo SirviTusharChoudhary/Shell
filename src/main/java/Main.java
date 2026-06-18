@@ -94,12 +94,18 @@ public class Main {
         StringBuilder cur = new StringBuilder();
         boolean inSingleQuote = false;
         boolean inDoubleQuote = false;
+
      
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
             
-
-            if (c == '\'' && !inDoubleQuote) {
+            if (c == '\\' && !inDoubleQuote && !inSingleQuote) {
+                if (i+1 < s.length()) {
+                    cur.append(s.charAt(i+1));
+                    i++;
+                }
+            }
+            else if (c == '\'' && !inDoubleQuote) {
                 inSingleQuote = !inSingleQuote;
             }
             else if (c == '\"' && !inSingleQuote) {
