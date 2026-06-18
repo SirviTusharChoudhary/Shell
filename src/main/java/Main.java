@@ -93,14 +93,19 @@ public class Main {
     
         StringBuilder cur = new StringBuilder();
         boolean inSingleQuote = false;
-    
+        boolean inDoubleQuote = false;
+     
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
-    
-            if (c == '\'') {
+            
+
+            if (c == '\'' && !inDoubleQuote) {
                 inSingleQuote = !inSingleQuote;
             }
-            else if (Character.isWhitespace(c) && !inSingleQuote) {
+            else if (c == '\"' && !inSingleQuote) {
+                inDoubleQuote = !inDoubleQuote;
+            }
+            else if (Character.isWhitespace(c) && !inSingleQuote && !inDoubleQuote) {
     
                 if (cur.length() > 0) {
                     tokens.add(cur.toString());
