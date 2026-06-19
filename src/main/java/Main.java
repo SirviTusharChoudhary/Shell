@@ -50,7 +50,8 @@ public class Main {
                             break;
                         }
                     }
-                    if (!found) System.out.println(cmd + ": not found ");
+                    if (!found)
+                        System.out.println(cmd + ": not found ");
                 }
             } else {
                 List<String> parts = new ArrayList<>();
@@ -94,12 +95,19 @@ public class Main {
                     parts.add(current.toString());
                 }
                 String redirectFile = null;
+                boolean writeError = false;
                 for (int i = 0; i < parts.size(); i++) {
                     String token = parts.get(i);
                     if (token.equals(">") || token.equals("1>")) {
                         redirectFile = parts.get(i + 1);
                         parts.remove(i + 1);
                         parts.remove(i);
+                        break;
+                    } else if (token.equals("2>")) {
+                        redirectFile = parts.get(i + 1);
+                        parts.remove(i + 1);
+                        parts.remove(i);
+                        writeError = true;
                         break;
                     }
                 }
@@ -118,9 +126,12 @@ public class Main {
                     ProcessBuilder pb = new ProcessBuilder(parts);
                     if (redirectFile == null) {
                         pb.inheritIO();
-                    } else {
+                    } else if (!writeError) {
                         pb.redirectOutput(new File(redirectFile));
                         pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                    } else {
+                        pb.redirectError(new File(redirectFile));
+                        pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                     }
                     Process p = pb.start();
                     p.waitFor();
