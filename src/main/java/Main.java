@@ -96,6 +96,7 @@ public class Main {
                 }
                 String redirectFile = null;
                 boolean writeError = false;
+                boolean append = false;
                 for (int i = 0; i < parts.size(); i++) {
                     String token = parts.get(i);
                     if (token.equals(">") || token.equals("1>")) {
@@ -107,6 +108,19 @@ public class Main {
                         redirectFile = parts.get(i + 1);
                         parts.remove(i + 1);
                         parts.remove(i);
+                        writeError = true;
+                        break;
+                    } else if (token.equals(">>") || token.equals("1>>")) {
+                        redirectFile = parts.get(i + 1);
+                        parts.remove(i + 1);
+                        parts.remove(i);
+                        append = true;
+                        break;
+                    } else if (token.equals("2>>")) {
+                        redirectFile = parts.get(i + 1);
+                        parts.remove(i + 1);
+                        parts.remove(i);
+                        append = true;
                         writeError = true;
                         break;
                     }
@@ -126,12 +140,23 @@ public class Main {
                     ProcessBuilder pb = new ProcessBuilder(parts);
                     if (redirectFile == null) {
                         pb.inheritIO();
-                    } else if (!writeError) {
-                        pb.redirectOutput(new File(redirectFile));
-                        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                    }
+                    else if (append) {
+                        if (!writeError) {
+                            pb.redirectOutput(ProcessBuilder.Redirect.appendTo(new File(redirectFile)));
+                            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                        } else {
+                            pb.redirectError(ProcessBuilder.Redirect.appendTo(new File(redirectFile)));
+                            pb.redirectOutput(new File(redirectFile));
+                        }
                     } else {
-                        pb.redirectError(new File(redirectFile));
-                        pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                        if (!writeError) {
+                            pb.redirectOutput(new File(redirectFile));
+                            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                        } else {
+                            pb.redirectError(new File(redirectFile));
+                            pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                        }
                     }
                     Process p = pb.start();
                     p.waitFor();
