@@ -1,5 +1,7 @@
 import java.io.File;
 import java.io.FileWriter;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,7 +31,6 @@ public class Main {
         List<Job> jobs = new ArrayList<>();
 
         while (true) {
-            // --- AUTOMATIC REAPING BEFORE EACH PROMPT ---
             int n = jobs.size();
             for (int i = 0; i < n; i++) {
                 Job job = jobs.get(i);
@@ -42,19 +43,18 @@ public class Main {
                     }
 
                     System.out.printf(
-                        "[%d]%c  %-20s%s%n",
-                        job.jobId,
-                        marker,
-                        "Done",
-                        job.command
-                    );
+                            "[%d]%c  %-20s%s%n",
+                            job.jobId,
+                            marker,
+                            "Done",
+                            job.command);
                 }
             }
-            // Remove completed jobs from the job table
             jobs.removeIf(job -> !job.process.isAlive());
 
-            // Print the prompt
             System.out.print("$ ");
+            if (!sc.hasNextLine())
+                break;
             String input = sc.nextLine();
             boolean background = false;
 
@@ -79,7 +79,7 @@ public class Main {
                         System.out.println("cd: " + directory + ": No such file or directory");
                     }
                 }
-            } else if (input.startsWith("type ")) { 
+            } else if (input.startsWith("type ")) {
                 String cmd = input.substring(5);
                 if (builtins.contains(cmd)) {
                     System.out.println(cmd + " is a shell builtin");
@@ -116,10 +116,9 @@ public class Main {
                             job.jobId,
                             marker,
                             status,
-                            job.command
-                    );
+                            job.command);
                 }
-                jobs.removeIf(job -> !job.process.isAlive());                
+                jobs.removeIf(job -> !job.process.isAlive());
             } else {
                 List<String> parts = new ArrayList<>();
                 StringBuilder current = new StringBuilder();
@@ -149,6 +148,12 @@ public class Main {
                         inSingleQuote = !inSingleQuote;
                     } else if (c == '"' && !inSingleQuote) {
                         inDoubleQuote = !inDoubleQuote;
+                    } else if (c == '|' && !inSingleQuote && !inDoubleQuote) {
+                        if (current.length() > 0) {
+                            parts.add(current.toString());
+                            current.setLength(0);
+                        }
+                        parts.add("|");
                     } else if (c == ' ' && !inSingleQuote && !inDoubleQuote) {
                         if (current.length() > 0) {
                             parts.add(current.toString());
@@ -163,6 +168,193 @@ public class Main {
                 }
 
                 if (parts.isEmpty()) {
+                    continue;
+                }
+
+                if (!parts.isEmpty() && parts.get(parts.size() - 1).equals("&")) {
+                    background = true;
+                    parts.remove(parts.size() - 1);
+                }
+
+                int pipeIndex = -1;
+                for (int i = 0; i < parts.size(); i++) {
+                    if (parts.get(i).equals("|")) {
+                        pipeIndex = i;
+                        break;
+                    }
+                }
+
+                if (pipeIndex != -1) {
+                    List<String> leftArgs = new ArrayList<>(parts.subList(0, pipeIndex));
+                    List<String> rightArgs = new ArrayList<>(parts.subList(pipeIndex + 1, parts.size()));
+
+                    if (leftArgs.isEmpty() || rightArgs.isEmpty()) {
+                        System.out.println("Invalid pipeline syntax");
+                        continue;
+                    }
+
+                    String redirectFile = null;
+                    boolean writeError = false;
+                    boolean append = false;
+
+                    for (int i = 0; i < rightArgs.size(); i++) {
+                        String token = rightArgs.get(i);
+                        if (token.equals(">") || token.equals("1>")) {
+                            if (i + 1 < rightArgs.size()) {
+                                redirectFile = rightArgs.get(i + 1);
+                                rightArgs.remove(i + 1);
+                            }
+                            rightArgs.remove(i);
+                            break;
+                        } else if (token.equals("2>")) {
+                            if (i + 1 < rightArgs.size()) {
+                                redirectFile = rightArgs.get(i + 1);
+                                rightArgs.remove(i + 1);
+                            }
+                            rightArgs.remove(i);
+                            writeError = true;
+                            break;
+                        } else if (token.equals(">>") || token.equals("1>>")) {
+                            if (i + 1 < rightArgs.size()) {
+                                redirectFile = rightArgs.get(i + 1);
+                                rightArgs.remove(i + 1);
+                            }
+                            rightArgs.remove(i);
+                            append = true;
+                            break;
+                        } else if (token.equals("2>>")) {
+                            if (i + 1 < rightArgs.size()) {
+                                redirectFile = rightArgs.get(i + 1);
+                                rightArgs.remove(i + 1);
+                            }
+                            rightArgs.remove(i);
+                            append = true;
+                            writeError = true;
+                            break;
+                        }
+                    }
+
+                    String leftCmd = leftArgs.get(0);
+                    String rightCmd = rightArgs.get(0);
+
+                    String pathEnv = System.getenv("PATH");
+                    String directories[] = pathEnv.split(File.pathSeparator);
+
+                    File leftExecutable = null;
+                    File rightExecutable = null;
+
+                    for (String dir : directories) {
+                        if (leftExecutable == null) {
+                            File file = new File(dir, leftCmd);
+                            if (file.exists() && file.canExecute())
+                                leftExecutable = file;
+                        }
+                        if (rightExecutable == null) {
+                            File file = new File(dir, rightCmd);
+                            if (file.exists() && file.canExecute())
+                                rightExecutable = file;
+                        }
+                    }
+
+                    if (leftExecutable == null) {
+                        System.out.println(leftCmd + ": command not found");
+                        continue;
+                    }
+                    if (rightExecutable == null) {
+                        System.out.println(rightCmd + ": command not found");
+                        continue;
+                    }
+
+                    leftArgs.set(0, leftExecutable.getAbsolutePath());
+                    rightArgs.set(0, rightExecutable.getAbsolutePath());
+
+                    ProcessBuilder pbLeft = new ProcessBuilder(leftArgs);
+                    ProcessBuilder pbRight = new ProcessBuilder(rightArgs);
+
+                    pbLeft.directory(new File(currentDirectory));
+                    pbRight.directory(new File(currentDirectory));
+
+                    if (background) {
+                        pbLeft.redirectInput(ProcessBuilder.Redirect.from(new File("/dev/null")));
+                    } else {
+                        pbLeft.redirectInput(ProcessBuilder.Redirect.INHERIT);
+                    }
+                    pbLeft.redirectError(ProcessBuilder.Redirect.INHERIT);
+
+                    if (redirectFile == null) {
+                        pbRight.inheritIO();
+                    } else if (append) {
+                        if (!writeError) {
+                            pbRight.redirectOutput(ProcessBuilder.Redirect.appendTo(new File(redirectFile)));
+                            pbRight.redirectError(ProcessBuilder.Redirect.INHERIT);
+                        } else {
+                            pbRight.redirectError(ProcessBuilder.Redirect.appendTo(new File(redirectFile)));
+                            pbRight.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                        }
+                    } else {
+                        if (!writeError) {
+                            pbRight.redirectOutput(new File(redirectFile));
+                            pbRight.redirectError(ProcessBuilder.Redirect.INHERIT);
+                        } else {
+                            pbRight.redirectError(new File(redirectFile));
+                            pbRight.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                        }
+                    }
+
+                    pbLeft.redirectOutput(ProcessBuilder.Redirect.PIPE);
+                    pbRight.redirectInput(ProcessBuilder.Redirect.PIPE);
+
+                    Process procLeft = pbLeft.start();
+                    Process procRight = pbRight.start();
+
+                    Thread pipeThread = new Thread(() -> {
+                        try (
+                                InputStream leftOut = procLeft.getInputStream();
+                                OutputStream rightIn = procRight.getOutputStream()) {
+                            byte[] buffer = new byte[8192];
+                            int bytesRead;
+
+                            while ((bytesRead = leftOut.read(buffer)) != -1) {
+                                rightIn.write(buffer, 0, bytesRead);
+                                rightIn.flush();
+                            }
+                        } catch (Exception ignored) {
+                        }
+                    });
+
+                    pipeThread.setDaemon(true);
+                    pipeThread.start();
+
+                    if (background) {
+                        int assignedJobId = 1;
+                        if (!jobs.isEmpty()) {
+                            int maxId = 0;
+                            for (Job j : jobs) {
+                                maxId = Math.max(maxId, j.jobId);
+                            }
+                            assignedJobId = maxId + 1;
+                        }
+
+                        String cleanedCommand = input.trim();
+                        if (cleanedCommand.endsWith("&")) {
+                            cleanedCommand = cleanedCommand.substring(0, cleanedCommand.length() - 1).trim();
+                        }
+
+                        Job job = new Job(assignedJobId, procRight, cleanedCommand);
+                        jobs.add(job);
+
+                        System.out.println("[" + assignedJobId + "] " + procRight.pid());
+                    } else {
+
+                        procRight.waitFor();
+
+                        if (procLeft.isAlive()) {
+                            procLeft.destroyForcibly();
+                        }
+
+                        pipeThread.join();
+                    }
+
                     continue;
                 }
 
@@ -207,11 +399,6 @@ public class Main {
                     }
                 }
 
-                if (!parts.isEmpty() && parts.get(parts.size() - 1).equals("&")) {
-                    background = true;
-                    parts.remove(parts.size() - 1);
-                }
-
                 String command = parts.get(0);
 
                 if (command.equals("echo")) {
@@ -252,34 +439,45 @@ public class Main {
 
                 if (executable != null) {
                     ProcessBuilder pb = new ProcessBuilder(parts);
-                    if (redirectFile == null) {
-                        pb.inheritIO();
-                    } else if (append) {
-                        if (!writeError) {
-                            pb.redirectOutput(ProcessBuilder.Redirect.appendTo(new File(redirectFile)));
-                            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
-                        } else {
-                            pb.redirectError(ProcessBuilder.Redirect.appendTo(new File(redirectFile)));
-                            pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-                        }
+
+                    if (background) {
+                        pb.redirectInput(ProcessBuilder.Redirect.from(new File("/dev/null")));
+                        pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                     } else {
-                        if (!writeError) {
-                            pb.redirectOutput(new File(redirectFile));
-                            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
-                        } else {
-                            pb.redirectError(new File(redirectFile));
-                            pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                        if (redirectFile == null) {
+                            pb.inheritIO();
                         }
                     }
+
+                    if (redirectFile != null) {
+                        if (append) {
+                            if (!writeError) {
+                                pb.redirectOutput(ProcessBuilder.Redirect.appendTo(new File(redirectFile)));
+                                pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                            } else {
+                                pb.redirectError(ProcessBuilder.Redirect.appendTo(new File(redirectFile)));
+                                pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                            }
+                        } else {
+                            if (!writeError) {
+                                pb.redirectOutput(new File(redirectFile));
+                                pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                            } else {
+                                pb.redirectError(new File(redirectFile));
+                                pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                            }
+                        }
+                    }
+
                     Process p = pb.start();
                     if (background) {
                         int assignedJobId = 1;
                         if (!jobs.isEmpty()) {
                             int maxId = 0;
                             for (Job j : jobs) {
-                                if (j.jobId > maxId) {
+                                if (j.jobId > maxId)
                                     maxId = j.jobId;
-                                }
                             }
                             assignedJobId = maxId + 1;
                         }
@@ -288,7 +486,7 @@ public class Main {
                         if (cleanedCommand.endsWith("&")) {
                             cleanedCommand = cleanedCommand.substring(0, cleanedCommand.length() - 1).trim();
                         }
-                        
+
                         Job job = new Job(assignedJobId, p, cleanedCommand);
                         jobs.add(job);
                         System.out.println("[" + assignedJobId + "] " + p.pid());
