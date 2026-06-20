@@ -7,13 +7,15 @@ import java.util.Scanner;
 import java.util.Set;
 
 class Job {
-    int id;
-    Process process;
+    int jobId;
+    long pid;
     String command;
+    Process process;
 
-    Job(int id, Process process, String command) {
-        this.id = id;
+    Job(int jobId, Process process, String command) {
+        this.jobId = jobId;
         this.process = process;
+        this.pid = process.pid();
         this.command = command;
     }
 }
@@ -74,11 +76,16 @@ public class Main {
             } else if (input.startsWith("jobs")) {
                 jobs.removeIf(job -> !job.process.isAlive());
 
-                for (Job job : jobs) {
-                    System.out.println("[" + job.id + "] Running " + job.command);
+                if (!jobs.isEmpty()) {
+                    Job job = jobs.get(jobs.size() - 1);
+
+                    System.out.printf(
+                            "[%d]+  %-24s%s%n",
+                            job.jobId,
+                            "Running",
+                            job.command);
                 }
-            }
-            else {
+            } else {
                 List<String> parts = new ArrayList<>();
                 StringBuilder current = new StringBuilder();
                 boolean inSingleQuote = false;
@@ -232,6 +239,8 @@ public class Main {
                     }
                     Process p = pb.start();
                     if (background) {
+                        Job job = new Job(nextJobId++, p, input);
+                        jobs.add(job);
                         System.out.println("[" + jobNumber++ + "] " + p.pid());
                     } else {
                         p.waitFor();
