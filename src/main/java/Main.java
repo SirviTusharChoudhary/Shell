@@ -27,10 +27,9 @@ public class Main {
         String currentDirectory = System.getProperty("user.dir");
         Set<String> builtins = Set.of("echo", "exit", "type", "pwd", "cd", "jobs");
         List<Job> jobs = new ArrayList<>();
-        int nextJobId = 1;
-        int jobNumber = 1;
 
         while (true) {
+            // --- AUTOMATIC REAPING BEFORE EACH PROMPT ---
             int n = jobs.size();
             for (int i = 0; i < n; i++) {
                 Job job = jobs.get(i);
@@ -51,8 +50,10 @@ public class Main {
                     );
                 }
             }
+            // Remove completed jobs from the job table
             jobs.removeIf(job -> !job.process.isAlive());
 
+            // Print the prompt
             System.out.print("$ ");
             String input = sc.nextLine();
             boolean background = false;
@@ -272,14 +273,25 @@ public class Main {
                     }
                     Process p = pb.start();
                     if (background) {
-                        // Trim tracking command properly
+                        int assignedJobId = 1;
+                        if (!jobs.isEmpty()) {
+                            int maxId = 0;
+                            for (Job j : jobs) {
+                                if (j.jobId > maxId) {
+                                    maxId = j.jobId;
+                                }
+                            }
+                            assignedJobId = maxId + 1;
+                        }
+
                         String cleanedCommand = input.trim();
                         if (cleanedCommand.endsWith("&")) {
                             cleanedCommand = cleanedCommand.substring(0, cleanedCommand.length() - 1).trim();
                         }
-                        Job job = new Job(nextJobId++, p, cleanedCommand);
+                        
+                        Job job = new Job(assignedJobId, p, cleanedCommand);
                         jobs.add(job);
-                        System.out.println("[" + jobNumber++ + "] " + p.pid());
+                        System.out.println("[" + assignedJobId + "] " + p.pid());
                     } else {
                         p.waitFor();
                     }
