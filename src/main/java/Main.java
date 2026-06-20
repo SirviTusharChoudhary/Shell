@@ -77,13 +77,25 @@ public class Main {
                 jobs.removeIf(job -> !job.process.isAlive());
 
                 if (!jobs.isEmpty()) {
-                    Job job = jobs.get(jobs.size() - 1);
-
-                    System.out.printf(
-                            "[%d]+  %-24s%s%n",
+                    for (int i = 0; i < jobs.size(); i++) {
+                        Job job = jobs.get(i);
+                    
+                        char marker = ' ';
+                    
+                        if (i == jobs.size() - 1) {
+                            marker = '+';
+                        } else if (i == jobs.size() - 2) {
+                            marker = '-';
+                        }
+                    
+                        System.out.printf(
+                            "[%d]%c  %-24s%s%n",
                             job.jobId,
+                            marker,
                             "Running",
-                            job.command);
+                            job.command
+                        );
+                    }
                 }
             } else {
                 List<String> parts = new ArrayList<>();
