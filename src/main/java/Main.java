@@ -29,9 +29,33 @@ public class Main {
         List<Job> jobs = new ArrayList<>();
         int nextJobId = 1;
         int jobNumber = 1;
+
         while (true) {
+            int n = jobs.size();
+            for (int i = 0; i < n; i++) {
+                Job job = jobs.get(i);
+                if (!job.process.isAlive()) {
+                    char marker = ' ';
+                    if (i == n - 1) {
+                        marker = '+';
+                    } else if (i == n - 2) {
+                        marker = '-';
+                    }
+
+                    System.out.printf(
+                        "[%d]%c  %-20s%s%n",
+                        job.jobId,
+                        marker,
+                        "Done",
+                        job.command
+                    );
+                }
+            }
+            jobs.removeIf(job -> !job.process.isAlive());
+
             System.out.print("$ ");
             String input = sc.nextLine();
+            boolean background = false;
 
             if (input.equals("exit")) {
                 break;
@@ -54,7 +78,7 @@ public class Main {
                         System.out.println("cd: " + directory + ": No such file or directory");
                     }
                 }
-            } else if (input.startsWith("type ")) { // Fixed to look for "type " to separate command
+            } else if (input.startsWith("type ")) { 
                 String cmd = input.substring(5);
                 if (builtins.contains(cmd)) {
                     System.out.println(cmd + " is a shell builtin");
@@ -74,24 +98,18 @@ public class Main {
                         System.out.println(cmd + ": not found");
                 }
             } else if (input.startsWith("jobs")) {
-
-                int n = jobs.size();
-
-                for (int i = 0; i < n; i++) {
-            
+                int currentJobsCount = jobs.size();
+                for (int i = 0; i < currentJobsCount; i++) {
                     Job job = jobs.get(i);
-            
                     char marker = ' ';
-                    if (i == n - 1) {
+                    if (i == currentJobsCount - 1) {
                         marker = '+';
-                    } else if (i == n - 2) {
+                    } else if (i == currentJobsCount - 2) {
                         marker = '-';
                     }
-            
-                    String status = job.process.isAlive()
-                            ? "Running"
-                            : "Done";
-            
+
+                    String status = job.process.isAlive() ? "Running" : "Done";
+
                     System.out.printf(
                             "[%d]%c  %-20s%s%n",
                             job.jobId,
@@ -100,7 +118,6 @@ public class Main {
                             job.command
                     );
                 }
-
                 jobs.removeIf(job -> !job.process.isAlive());                
             } else {
                 List<String> parts = new ArrayList<>();
@@ -151,7 +168,6 @@ public class Main {
                 String redirectFile = null;
                 boolean writeError = false;
                 boolean append = false;
-                boolean background = false;
 
                 for (int i = 0; i < parts.size(); i++) {
                     String token = parts.get(i);
@@ -256,7 +272,12 @@ public class Main {
                     }
                     Process p = pb.start();
                     if (background) {
-                        Job job = new Job(nextJobId++, p, input.substring(0, input.length()-1));
+                        // Trim tracking command properly
+                        String cleanedCommand = input.trim();
+                        if (cleanedCommand.endsWith("&")) {
+                            cleanedCommand = cleanedCommand.substring(0, cleanedCommand.length() - 1).trim();
+                        }
+                        Job job = new Job(nextJobId++, p, cleanedCommand);
                         jobs.add(job);
                         System.out.println("[" + jobNumber++ + "] " + p.pid());
                     } else {
