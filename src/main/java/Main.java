@@ -74,29 +74,34 @@ public class Main {
                         System.out.println(cmd + ": not found");
                 }
             } else if (input.startsWith("jobs")) {
-                jobs.removeIf(job -> !job.process.isAlive());
 
-                if (!jobs.isEmpty()) {
-                    for (int i = 0; i < jobs.size(); i++) {
-                        Job job = jobs.get(i);
-                    
-                        char marker = ' ';
-                    
-                        if (i == jobs.size() - 1) {
-                            marker = '+';
-                        } else if (i == jobs.size() - 2) {
-                            marker = '-';
-                        }
-                    
-                        System.out.printf(
-                            "[%d]%c  %-24s%s%n",
+                int n = jobs.size();
+
+                for (int i = 0; i < n; i++) {
+            
+                    Job job = jobs.get(i);
+            
+                    char marker = ' ';
+                    if (i == n - 1) {
+                        marker = '+';
+                    } else if (i == n - 2) {
+                        marker = '-';
+                    }
+            
+                    String status = job.process.isAlive()
+                            ? "Running"
+                            : "Done";
+            
+                    System.out.printf(
+                            "[%d]%c  %-20s%s%n",
                             job.jobId,
                             marker,
-                            "Running",
+                            status,
                             job.command
-                        );
-                    }
+                    );
                 }
+
+                jobs.removeIf(job -> !job.process.isAlive());                
             } else {
                 List<String> parts = new ArrayList<>();
                 StringBuilder current = new StringBuilder();
@@ -251,7 +256,7 @@ public class Main {
                     }
                     Process p = pb.start();
                     if (background) {
-                        Job job = new Job(nextJobId++, p, input);
+                        Job job = new Job(nextJobId++, p, input.substring(0, input.length()-1));
                         jobs.add(job);
                         System.out.println("[" + jobNumber++ + "] " + p.pid());
                     } else {
