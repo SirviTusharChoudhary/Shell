@@ -6,17 +6,30 @@ import java.util.List;
 import java.util.Scanner;
 import java.util.Set;
 
+class Job {
+    int id;
+    Process process;
+    String command;
+
+    Job(int id, Process process, String command) {
+        this.id = id;
+        this.process = process;
+        this.command = command;
+    }
+}
+
 public class Main {
     @SuppressWarnings("resource")
     public static void main(String[] args) throws Exception {
         Scanner sc = new Scanner(System.in);
         String currentDirectory = System.getProperty("user.dir");
-        Set<String> builtins = Set.of("echo", "exit", "type", "pwd", "cd");
-        
+        Set<String> builtins = Set.of("echo", "exit", "type", "pwd", "cd", "jobs");
+        List<Job> jobs = new ArrayList<>();
+        int nextJobId = 1;
         while (true) {
             System.out.print("$ ");
             String input = sc.nextLine();
-            
+
             if (input.equals("exit")) {
                 break;
             } else if (input.equals("pwd")) {
@@ -57,13 +70,19 @@ public class Main {
                     if (!found)
                         System.out.println(cmd + ": not found");
                 }
-            } else {
-                // Parse command arguments, taking care of quotes and backslashes
+            } else if (input.startsWith("jobs")) {
+                jobs.removeIf(job -> !job.process.isAlive());
+
+                for (Job job : jobs) {
+                    System.out.println("[" + job.id + "] Running " + job.command);
+                }
+            }
+            else {
                 List<String> parts = new ArrayList<>();
                 StringBuilder current = new StringBuilder();
                 boolean inSingleQuote = false;
                 boolean inDoubleQuote = false;
-                
+
                 for (int i = 0; i < input.length(); i++) {
                     char c = input.charAt(i);
                     if (c == '\\' && !inSingleQuote && !inDoubleQuote) {
@@ -104,11 +123,11 @@ public class Main {
                     continue;
                 }
 
-                // Handle Redirection Syntax
                 String redirectFile = null;
                 boolean writeError = false;
                 boolean append = false;
-                
+                boolean background = false;
+
                 for (int i = 0; i < parts.size(); i++) {
                     String token = parts.get(i);
                     if (token.equals(">") || token.equals("1>")) {
@@ -146,9 +165,13 @@ public class Main {
                     }
                 }
 
+                if (!parts.isEmpty() && parts.get(parts.size() - 1).equals("&")) {
+                    background = true;
+                    parts.remove(parts.size() - 1);
+                }
+
                 String command = parts.get(0);
 
-                // --- BUILTIN: ECHO (With Redirection Support) ---
                 if (command.equals("echo")) {
                     StringBuilder echoOutput = new StringBuilder();
                     for (int i = 1; i < parts.size(); i++) {
@@ -159,10 +182,8 @@ public class Main {
                     }
 
                     if (redirectFile != null) {
-                        // If writing an error redirection for echo, echo output still goes to stdout
                         if (writeError) {
                             System.out.println(echoOutput.toString());
-                            // Create/touch the error file just like a standard shell would
                             new File(redirectFile).createNewFile();
                         } else {
                             try (PrintWriter writer = new PrintWriter(new FileWriter(redirectFile, append))) {
@@ -175,11 +196,10 @@ public class Main {
                     continue;
                 }
 
-                // --- EXTERNAL COMMANDS ---
                 String pathEnv = System.getenv("PATH");
                 String directories[] = pathEnv.split(File.pathSeparator);
                 File executable = null;
-                
+
                 for (String dir : directories) {
                     File file = new File(dir, command);
                     if (file.exists() && file.canExecute()) {
@@ -187,7 +207,7 @@ public class Main {
                         break;
                     }
                 }
-                
+
                 if (executable != null) {
                     ProcessBuilder pb = new ProcessBuilder(parts);
                     if (redirectFile == null) {
@@ -210,7 +230,11 @@ public class Main {
                         }
                     }
                     Process p = pb.start();
-                    p.waitFor();
+                    if (background) {
+                        jobs.add(new Job(nextJobId++, p, input));
+                    } else {
+                        p.waitFor();
+                    }
                 } else {
                     System.out.println(command + ": command not found");
                 }
