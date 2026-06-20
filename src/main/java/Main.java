@@ -26,6 +26,7 @@ public class Main {
         Set<String> builtins = Set.of("echo", "exit", "type", "pwd", "cd", "jobs");
         List<Job> jobs = new ArrayList<>();
         int nextJobId = 1;
+        int jobNumber = 1;
         while (true) {
             System.out.print("$ ");
             String input = sc.nextLine();
@@ -231,7 +232,7 @@ public class Main {
                     }
                     Process p = pb.start();
                     if (background) {
-                        jobs.add(new Job(nextJobId++, p, input));
+                        System.out.println("[" + jobNumber++ + "] " + p.pid());
                     } else {
                         p.waitFor();
                     }
