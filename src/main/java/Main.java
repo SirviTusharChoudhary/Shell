@@ -193,6 +193,141 @@ public class Main {
                         continue;
                     }
 
+                    boolean leftBuiltin = builtins.contains(leftArgs.get(0));
+                    boolean rightBuiltin = builtins.contains(rightArgs.get(0));
+
+                    if (leftBuiltin && rightBuiltin) {
+
+                        // echo hello | type exit
+                        String cmd = rightArgs.get(0);
+
+                        if (cmd.equals("type")) {
+                            String target = rightArgs.get(1);
+
+                            if (builtins.contains(target)) {
+                                System.out.println(target + " is a shell builtin");
+                            } else {
+                                System.out.println(target + ": not found");
+                            }
+                        }
+
+                        continue;
+                    }
+
+                    if (leftBuiltin && !rightBuiltin) {
+
+                        String output = "";
+
+                        if (leftArgs.get(0).equals("echo")) {
+                            StringBuilder sb = new StringBuilder();
+
+                            for (int i = 1; i < leftArgs.size(); i++) {
+                                if (i > 1)
+                                    sb.append(" ");
+                                sb.append(leftArgs.get(i));
+                            }
+
+                            output = sb.toString() + "\n";
+                        } else if (leftArgs.get(0).equals("pwd")) {
+                            output = currentDirectory + "\n";
+                        }
+
+                        String rightCmd = rightArgs.get(0);
+
+                        String pathEnv = System.getenv("PATH");
+                        String[] directories = pathEnv.split(File.pathSeparator);
+
+                        File rightExecutable = null;
+
+                        for (String dir : directories) {
+                            File file = new File(dir, rightCmd);
+                            if (file.exists() && file.canExecute()) {
+                                rightExecutable = file;
+                                break;
+                            }
+                        }
+
+                        if (rightExecutable == null) {
+                            System.out.println(rightCmd + ": command not found");
+                            continue;
+                        }
+
+                        rightArgs.set(0, rightExecutable.getAbsolutePath());
+
+                        ProcessBuilder pb = new ProcessBuilder(rightArgs);
+
+                        pb.redirectInput(ProcessBuilder.Redirect.PIPE);
+                        pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+
+                        Process p = pb.start();
+
+                        try (OutputStream os = p.getOutputStream()) {
+                            os.write(output.getBytes());
+                        }
+
+                        p.waitFor();
+                        continue;
+                    }
+
+                    if (!leftBuiltin && rightBuiltin) {
+
+                        String leftCmd = leftArgs.get(0);
+
+                        String pathEnv = System.getenv("PATH");
+                        String[] directories = pathEnv.split(File.pathSeparator);
+
+                        File leftExecutable = null;
+
+                        for (String dir : directories) {
+                            File file = new File(dir, leftCmd);
+                            if (file.exists() && file.canExecute()) {
+                                leftExecutable = file;
+                                break;
+                            }
+                        }
+
+                        if (leftExecutable == null) {
+                            System.out.println(leftCmd + ": command not found");
+                            continue;
+                        }
+
+                        leftArgs.set(0, leftExecutable.getAbsolutePath());
+
+                        ProcessBuilder pb = new ProcessBuilder(leftArgs);
+                        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+
+                        Process p = pb.start();
+
+                        Thread drain = new Thread(() -> {
+                            try (InputStream in = p.getInputStream()) {
+                                byte[] buf = new byte[8192];
+                                while (in.read(buf) != -1) {
+                                }
+                            } catch (Exception ignored) {
+                            }
+                        });
+
+                        drain.start();
+
+                        String cmd = rightArgs.get(0);
+
+                        if (cmd.equals("type")) {
+                            String target = rightArgs.get(1);
+
+                            if (builtins.contains(target)) {
+                                System.out.println(target + " is a shell builtin");
+                            } else {
+                                System.out.println(target + ": not found");
+                            }
+                        }
+
+                        p.waitFor();
+                        drain.join();
+
+                        continue;
+                    }
+
                     String redirectFile = null;
                     boolean writeError = false;
                     boolean append = false;
@@ -282,7 +417,8 @@ public class Main {
                     pbLeft.redirectError(ProcessBuilder.Redirect.INHERIT);
 
                     if (redirectFile == null) {
-                        pbRight.inheritIO();
+                        pbRight.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                        pbRight.redirectError(ProcessBuilder.Redirect.INHERIT);
                     } else if (append) {
                         if (!writeError) {
                             pbRight.redirectOutput(ProcessBuilder.Redirect.appendTo(new File(redirectFile)));
@@ -315,8 +451,12 @@ public class Main {
                             int bytesRead;
 
                             while ((bytesRead = leftOut.read(buffer)) != -1) {
-                                rightIn.write(buffer, 0, bytesRead);
-                                rightIn.flush();
+                                try {
+                                    rightIn.write(buffer, 0, bytesRead);
+                                    rightIn.flush();
+                                } catch (java.io.IOException e) {
+                                    break;
+                                }
                             }
                         } catch (Exception ignored) {
                         }
